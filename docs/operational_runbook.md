@@ -85,8 +85,10 @@ If data is missing for a specific date (e.g., 2026-03-24):
 
 ### 5.3 Data Rollback (Delta Lake)
 If a Gold table was corrupted by bad logic:
-- Execute a Spark command: `RESTORE TABLE business_gold.gold_sales_by_category_time TO VERSION AS OF {N}`.
-- Alternatively, re-run the Silver-to-Gold job with `overwrite` mode for the affected period.
+- Fix the logic and re-run the Silver-to-Gold job: Gold tables are fully rewritten.
+
+If the customer dimension was corrupted, restore the previous Delta version:
+- ``RESTORE TABLE delta.`s3://{BUCKET}/processed/batch/dim_customers/` TO VERSION AS OF {N}``
 
 ### 5.4 EC2 Reboot
 If Airflow is unresponsive:

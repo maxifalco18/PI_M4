@@ -16,13 +16,13 @@ This document provides a low-level technical deep-dive into the components, data
 - **Responsibility**: Schema refinement, basic cleaning, and Dimension evolution (SCD2).
 - **Inputs**: Data from `s3://{BUCKET}/raw/batch/`.
 - **Outputs**: Enforced schemas in `s3://{BUCKET}/processed/batch/`.
-- **Dependencies**: `dq_framework.py` for quality assertions; PySpark 3.x.
+- **Dependencies**: `src/components/dq/validator.py` for quality assertions; PySpark 3.x.
 
 ### 1.3 AWS Glue - `silver_to_gold.py`
-- **Responsibility**: Analytical transformation, Lambda unification, and Delta Lake merges.
+- **Responsibility**: Analytical transformation and Lambda unification.
 - **Inputs**: Cleaned data from Silver + Processed events from Speed Layer.
 - **Outputs**: Curated "Gold" tables in `s3://{BUCKET}/gold/`.
-- **Dependencies**: Delta Lake libraries, Broadcast join optimization, critical DQ gates.
+- **Dependencies**: Delta Lake libraries (to read `dim_customers`), broadcast joins, critical DQ gates.
 
 ### 1.4 Apache Airflow (Orchestrator)
 - **Responsibility**: Coordinating the end-to-end execution, dependency management, and alerting.
@@ -62,8 +62,8 @@ The system follows a strict Medallion schema evolution.
 1. **Extraction**: Read immutable Parquet files from Raw.
 2. **DQ Check (Soft Gate)**: Run `DataQualityValidator` assertions (e.g., `< 1% NULLs`). Results are logged but fail-safe.
 3. **Deduplication**: Apply `dropDuplicates` based on business primary keys (e.g., `product_id`).
-4. **SCD Implementation**: For `dim_customers`, timestamps are added to track the current version of the record.
-5. **Persistence**: Write to S3 using `Dynamic Partition Overwrite` to ensure idempotency.
+4. **SCD Implementation**: For `dim_customers`, a Delta Lake `MERGE` expires the current version and inserts a new one only when a tracked attribute changes.
+5. **Persistence**: Each table is fully rewritten in S3, so re-runs do not create duplicates.
 
 ### 3.2 Gold Logic Flow
 1. **Lambda Unification**: Batch data from Silver is `unionByName` with the processed Speed Layer events.
@@ -71,7 +71,7 @@ The system follows a strict Medallion schema evolution.
 3. **DQ Gate (Hard Gate)**: Critical validation on unique keys. If uniqueness fails, the entire job throws an exception and halts.
 4. **Master Joins**: Big fact tables are joined with small dimension tables using **Broadcast Joins** to minimize network shuffles.
 5. **Aggregation**: `groupBy` operations generate the OBTs.
-6. **Delta Merge**: Instead of overwriting, a `MERGE` statement is used to synchronize the analytical view with late-arriving data.
+6. **Persistence**: Each OBT is rewritten as Parquet. Late-arriving data is picked up on the next run.
 
 ---
 
@@ -95,8 +95,8 @@ The system follows a strict Medallion schema evolution.
 - **Tier 2 (Gold)**: Enforced integrity. Any violation of Primary Key constraints halts the pipeline to prevent reporting errors.
 
 ### 5.2 Idempotency Strategy
-- **Spark Writers**: Use `mode("overwrite")` with `.option("partitionOverwriteMode", "dynamic")`.
-- **Delta Lake**: Use `MERGE INTO` logic for the Gold layer.
+- **Spark Writers**: `mode("overwrite")` on full tables, in Silver and Gold.
+- **Delta Lake**: `MERGE` on `dim_customers` that ignores unchanged customers.
 - **Airflow**: `retries: 2` with a `retry_delay` of 5 minutes to handle transient cloud connectivity issues.
 
 ### 5.3 Small Files Mitigation
