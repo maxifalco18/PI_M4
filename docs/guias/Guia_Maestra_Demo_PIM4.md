@@ -5,22 +5,22 @@ DEMO GUIDE — PROJECT PRESENTATION (PIM4)
 ## 1. KEY FILES TO SHOW
 
 ### 1.1 Orchestration
-- **File path**: [`orchestration/dags/master_pipeline_dag.py`](file:///c:/Users/CTI23994/Downloads/PIM4/orchestration/dags/master_pipeline_dag.py)
+- **File path**: [`orchestration/dags/master_pipeline_dag.py`](../../orchestration/dags/master_pipeline_dag.py)
 - **Purpose**: Centralized coordination of the entire Medallion lifecycle.
 - **Demo Value**: Shows zero-hardcoding (parameterization), failure alerting (Slack), and the standalone DQ audit task.
 
 ### 1.2 The Modular Heart
-- **File path**: [`src/lib/environment.py`](file:///c:/Users/CTI23994/Downloads/PIM4/src/lib/environment.py)
+- **File path**: [`src/lib/environment.py`](../../src/lib/environment.py)
 - **Purpose**: System initialization for AWS Glue workers.
 - **Demo Value**: Proves seniority by moving from "scripting" to "software engineering" (modular imports and standardized logging).
 
 ### 1.3 Transformation Logic
-- **File path**: [`src/transformations/gold.py`](file:///c:/Users/CTI23994/Downloads/PIM4/src/transformations/gold.py)
+- **File path**: [`src/transformations/gold.py`](../../src/transformations/gold.py)
 - **Purpose**: Business Layer creation (OBT) and Lambda Unification.
 - **Demo Value**: Highlights **SCD Type 2** for history and `unify_lambda_orders` for real-time + batch merging.
 
 ### 1.4 Quality Shield
-- **File path**: [`src/components/dq/validator.py`](file:///c:/Users/CTI23994/Downloads/PIM4/src/components/dq/validator.py)
+- **File path**: [`src/components/dq/validator.py`](../../src/components/dq/validator.py)
 - **Purpose**: Generalized Data Quality Framework.
 - **Demo Value**: Reusable logic for uniqueness, null-checks, and global referential integrity.
 
