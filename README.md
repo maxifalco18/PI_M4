@@ -1,4 +1,4 @@
-# PIM4: Production-Grade Cloud Data Lake
+# Cloud Data Lakehouse on AWS — Medallion & Lambda Architecture
 
 [![Tests](https://github.com/maxifalco18/PI_M4/actions/workflows/tests.yml/badge.svg)](https://github.com/maxifalco18/PI_M4/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
@@ -7,14 +7,16 @@
 ![AWS](https://img.shields.io/badge/AWS-Glue%20%7C%20S3%20%7C%20Athena-FF9900?logo=amazonwebservices&logoColor=white)
 ![Delta Lake](https://img.shields.io/badge/Delta%20Lake-SCD2-00ADD4)
 
-Welcome to the **PIM4 Data Lake** project. This repository contains the end-to-end implementation of a highly scalable, medallion-based data pipeline designed for business intelligence and telemetry event analysis using a Lambda Architecture.
+End-to-end data lakehouse on AWS. It ingests e-commerce orders (Olist), a public weather API and order events, and turns the order data into analytics-ready tables. Batch and streaming paths meet in the Gold layer, with Airflow orchestration, data quality gates, SCD Type 2 history and CI.
+
+> Portfolio project (Henry Data Engineering Bootcamp, Module 4). It was deployed on AWS; the transformation logic runs and is tested locally without AWS.
 
 ---
 
 ## 1. System Overview
 
 ### Purpose
-The PIM4 Data Lake is an industrial-scale data platform designed to bridge the gap between transactional databases (PostgreSQL), external APIs (OpenWeatherMap), and real-time telemetry events. It provides a centralized, high-quality source of truth for analytical consumption.
+Order data lives in PostgreSQL, weather data comes from an external API (OpenWeatherMap) and new orders arrive as events. This project brings the three into one data lake, so that sales, payments and customers can be queried from a single place.
 
 ### Scope
 - **Ingestion**: Multi-source extraction (Batch & Streaming).
@@ -26,8 +28,8 @@ The PIM4 Data Lake is an industrial-scale data platform designed to bridge the g
 ### Key Functionalities
 - **Medallion Lifecycle**: Seamless progression from immutable Raw data to curated Business Gold layers.
 - **Lambda Fusion**: Unified analytical views that merge historical batch data with real-time speed layer events.
-- **SCD Management**: Slowly Changing Dimensions (Type 2) implementation for historical customer tracking.
-- **Automated DQ**: Systematic verification of uniqueness, completeness, and schema integrity.
+- **SCD Management**: Slowly Changing Dimension (Type 2) on customers. A new version is created only when a tracked attribute changes.
+- **Automated DQ**: Uniqueness and completeness checks. Silver logs failures, Gold stops the run.
 
 ---
 
@@ -50,13 +52,13 @@ flowchart LR
     subgraph LAKE["Amazon S3 Data Lake — Medallion"]
         RAW_B["Raw / Bronze<br/>batch"]
         RAW_S["Raw / Bronze<br/>streaming"]
-        SIL_B["Silver batch<br/>Delta Lake · SCD2"]
+        SIL_B["Silver batch<br/>Parquet · Delta Lake (SCD2)"]
         SIL_S["Silver streaming<br/>Parquet"]
-        GOLD["Gold<br/>Delta Lake · OBT"]
+        GOLD["Gold<br/>Parquet · OBT"]
     end
 
     subgraph PROC["Processing — AWS Glue (PySpark)"]
-        J1["raw_to_silver<br/>schema enforcement · SCD Type 2"]
+        J1["raw_to_silver<br/>deduplication · SCD Type 2"]
         J2["processed_streaming<br/>enrichment"]
         J3["silver_to_gold<br/>Lambda unification"]
         J4["dq_audit<br/>data quality"]
@@ -114,15 +116,15 @@ flowchart LR
 ### Components
 - **Orchestration**: **Apache Airflow** (deployed in Docker on AWS EC2) coordinates the entire lifecycle.
 - **Ingestion**: **Airbyte Cloud** for relational and API sources; **Apache Kafka** for streaming events.
-- **Storage Layer**: **Amazon S3** organized in the Medallion pattern (Parquet/Delta format).
-- **Processing Engine**: **AWS Glue (PySpark)** for massive parallel transformations.
+- **Storage Layer**: **Amazon S3** organized in the Medallion pattern: Parquet tables, plus Delta Lake for the customer dimension.
+- **Processing Engine**: **AWS Glue (PySpark)** for distributed transformations.
 - **Data Quality**: Custom Python DQ Framework for standardized assertions.
 - **Serving Layer**: **Amazon Athena** (SQL) and **Amazon QuickSight** (Visualizations).
 
 ### Data Flow
 1.  **Ingestion Phase**: Airbyte syncs data from Postgres and APIs to S3 `raw/batch/`. Kafka producers send telemetry to S3 `raw-streaming/`.
-2.  **Silver Transition (Cleanse)**: Glue jobs perform schema enforcement, data type casting, and deduplication. Dimensions are enhanced with SCD Type 2 metadata.
-3.  **Gold Transition (Curate)**: Complex joins are executed (using Broadcast optimizations). Data is aggregated into "One Big Table" (OBT) formats and merged into Delta Lake tables to ensure idempotency.
+2.  **Silver Transition (Cleanse)**: Glue jobs deduplicate by business key, derive partition columns and run data quality checks. The customer dimension keeps its history with SCD Type 2 (Delta Lake `MERGE`).
+3.  **Gold Transition (Curate)**: Batch and streaming orders are unified and deduplicated by `order_id`, joined with small dimensions using broadcast joins, and aggregated into "One Big Table" (OBT) Parquet tables that are rewritten on each run.
 4.  **Consumption**: Analytical queries run on Athena, which reads the optimized Gold layer.
 
 ### Integrations
@@ -139,7 +141,7 @@ flowchart LR
 - **Lambda Architecture**: A hybrid design that processes batch data for high accuracy and streaming data for low latency, unifiying them in the serving layer.
 - **SCD Type 2**: A data engineering pattern where history is preserved by adding versions (effective/end dates) to records instead of overwriting them.
 - **One Big Table (OBT)**: A denormalization strategy used to minimize expensive JOIN operations in serverless query engines like Athena.
-- **Schema Enforcement**: The practice of validating and correcting data structures at the Silver layer to prevent downstream corruption.
+- **Schema Enforcement**: Streaming events are validated against AWS Glue Schema Registry before they reach the Raw layer.
 
 ---
 
@@ -148,7 +150,7 @@ flowchart LR
 - **Cloud Native**: The system assumes an AWS environment with S3, Glue, Athena, and EC2 available.
 - **Data Immutability**: The Raw layer is strictly read-only; any correction must occur in the Silver layer or via re-processing.
 - **Daily Freshness**: Batch processes are designed for a 24-hour delivery cycle, while the Speed Layer provides near real-time updates (minutes).
-- **Idempotency**: All transformation jobs are idempotent; re-running a job for the same period will overwrite or merge data without creating duplicates.
+- **Idempotency**: Batch tables are fully rewritten on each run, and the SCD Type 2 merge ignores unchanged customers, so re-running a job does not create duplicates.
 - **Security**: Access is controlled via IAM roles; sensitive data is encrypted at rest using AWS KMS.
 
 ---
@@ -188,7 +190,7 @@ docker compose up -d
 # Airflow UI: http://localhost:8080
 ```
 
-DAGs live in `orchestration/dags/` (`master_pipeline_dag.py` for the daily run, `backfill_pipeline_dag.py` for reprocessing past periods).
+DAGs live in `orchestration/dags/` (`master_pipeline_dag.py` for the daily run, `backfill_pipeline_dag.py` for a full rebuild of Silver and Gold from Raw).
 
 ### AWS deployment
 

@@ -2,15 +2,19 @@
 validate_demo.py
 ================
 Script de validación end-to-end para la demo del PIM4.
-Ejecutar desde la raíz del proyecto:  python validate_demo.py
+Ejecutar desde la raíz del proyecto:  python infrastructure/validate_demo.py
+
+Variables de entorno opcionales: S3_BUCKET_NAME, AIRFLOW_URL, AWS_REGION
 """
+
+import os
 
 import boto3
 import requests
 
-BUCKET      = "pi-m4-datalake-maxi"
-AIRFLOW_URL = "http://100.31.44.224:8080"          # IP corregida por el usuario
-REGION      = "us-east-1"
+BUCKET      = os.getenv("S3_BUCKET_NAME", "pi-m4-datalake-maxi")
+AIRFLOW_URL = os.getenv("AIRFLOW_URL", "http://localhost:8080")
+REGION      = os.getenv("AWS_REGION", "us-east-1")
 
 # Colores ANSI (Texto plano para evitar errores de encoding en Windows)
 OK   = "\033[92m[OK]   \033[0m"

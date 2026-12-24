@@ -16,7 +16,8 @@ x-airflow-common:
     AIRFLOW__CORE__PARALLELISM: 2
     AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 1
   volumes:
-    - ./dags:/opt/airflow/dags
+    # En el EC2 los DAGs se despliegan en ./dags: exportar AIRFLOW_DAGS_DIR=./dags
+    - ${AIRFLOW_DAGS_DIR:-./orchestration/dags}:/opt/airflow/dags
     - ./logs:/opt/airflow/logs
     - ./plugins:/opt/airflow/plugins
   user: "${AIRFLOW_UID:-50000}:0"

@@ -1,11 +1,12 @@
 import json
+import os
 import time
 import random
 from datetime import datetime
 from kafka import KafkaProducer
 
-# Configuración del Broker (Ajustar según entorno: localhost:9092 o kafka:29092)
-KAFKA_BOOTSTRAP_SERVERS = ['100.31.44.224:9092']
+# Brokers separados por coma (ej.: localhost:9092 en local, kafka:29092 dentro de Docker)
+KAFKA_BOOTSTRAP_SERVERS = os.getenv('KAFKA_BOOTSTRAP_SERVERS', 'localhost:9092').split(',')
 TOPIC_NAME = 'olist_events'
 MAX_EVENTS = 10
 
