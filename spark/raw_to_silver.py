@@ -14,7 +14,8 @@ from delta.tables import DeltaTable
 from src.transformations.silver import (
     transform_geolocation, transform_orders, transform_payments,
     transform_customers, transform_sellers, transform_products,
-    transform_order_items, transform_order_reviews
+    transform_order_items, transform_order_reviews,
+    build_scd2_updates, CUSTOMER_TRACKED_COLS
 )
 
 try:
@@ -96,15 +97,13 @@ try:
         # Lógica SCD Tipo 2: Expirar versiones viejas e Insertar nuevas
         dt = DeltaTable.forPath(spark, target_path_cust)
         
-        # 1. Identificamos registros que ya existen para saber cuáles expirar
-        # Usamos el patrón de merge con llave nula para forzar inserción de la nueva versión
-        staged_updates = df_customers_new.alias("u") \
-            .join(dt.toDF().filter("is_current = true").alias("t"), "customer_id", "inner") \
-            .select("u.*") \
-            .withColumn("merge_id", lit(None)) \
-            .union(
-                df_customers_new.withColumn("merge_id", col("customer_id"))
-            )
+        # 1. Solo entran al MERGE los clientes nuevos o con algún atributo modificado
+        staged_updates = build_scd2_updates(
+            df_customers_new,
+            dt.toDF().filter("is_current = true"),
+            key="customer_id",
+            tracked_cols=CUSTOMER_TRACKED_COLS,
+        )
 
         dt.alias("t").merge(
             staged_updates.alias("s"),

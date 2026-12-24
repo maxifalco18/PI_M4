@@ -1,5 +1,6 @@
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import broadcast, sum as db_sum, count, col, current_date, datediff, max as db_max, min as db_min, avg, year as db_year, month as db_month, coalesce
+from pyspark.sql.functions import broadcast, sum as db_sum, count, col, current_date, datediff, max as db_max, min as db_min, avg, year as db_year, month as db_month, coalesce, lit
+from pyspark.sql.types import DoubleType
 from src.components.dq.validator import DataQualityValidator
 
 def unify_lambda_orders(df_batch: DataFrame, df_streaming: DataFrame = None) -> DataFrame:
@@ -26,8 +27,6 @@ def unify_lambda_orders(df_batch: DataFrame, df_streaming: DataFrame = None) -> 
     dq.validate(halt_on_fail=True)
     
     # Ensure order_value column is always present for safe downstream joins
-    from pyspark.sql.functions import lit
-    from pyspark.sql.types import DoubleType
     if "order_value" not in df_deduped.columns:
         df_deduped = df_deduped.withColumn("order_value", lit(None).cast(DoubleType()))
         
