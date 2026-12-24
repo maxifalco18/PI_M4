@@ -1,6 +1,15 @@
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import year, month, lit, current_date
+from pyspark.sql.functions import year, month, lit, current_date, col
 from src.components.dq.validator import DataQualityValidator
+
+# Business attributes whose changes open a new SCD2 version. Ingestion metadata
+# (e.g. Airbyte's _airbyte_* columns) changes on every sync, so it is not tracked.
+CUSTOMER_TRACKED_COLS = [
+    "customer_unique_id",
+    "customer_zip_code_prefix",
+    "customer_city",
+    "customer_state",
+]
 
 def apply_dq_checks(df: DataFrame, table_name: str, pk_col: str) -> DataFrame:
     """Encapsulates DQ logic using the modular framework."""
@@ -37,6 +46,33 @@ def transform_customers(df: DataFrame) -> DataFrame:
     return df.withColumn("effective_date", current_date()) \
              .withColumn("end_date", lit("9999-12-31").cast("date")) \
              .withColumn("is_current", lit(True))
+
+def build_scd2_updates(df_new: DataFrame, df_current: DataFrame, key: str, tracked_cols: list) -> DataFrame:
+    """
+    Builds the source of an SCD Type 2 MERGE.
+
+    - New key: one row, inserted as the current version.
+    - Changed key: two rows, one that expires the current version (merge_id = key)
+      and one that inserts the new version (merge_id = NULL never matches).
+    - Unchanged key: no rows, so re-running the job does not create versions.
+    """
+    current = df_current.select(
+        col(key).alias("_cur_key"),
+        *[col(c).alias(f"_cur_{c}") for c in tracked_cols],
+    )
+    joined = df_new.join(current, col(key) == col("_cur_key"), "left")
+
+    is_new = col("_cur_key").isNull()
+    is_changed = lit(False)
+    for c in tracked_cols:
+        is_changed = is_changed | ~col(c).eqNullSafe(col(f"_cur_{c}"))
+
+    key_type = df_new.schema[key].dataType
+    to_expire_or_insert = joined.filter(is_new | is_changed) \
+        .select(*df_new.columns).withColumn("merge_id", col(key))
+    new_versions = joined.filter(~is_new & is_changed) \
+        .select(*df_new.columns).withColumn("merge_id", lit(None).cast(key_type))
+    return to_expire_or_insert.unionByName(new_versions)
 
 def transform_sellers(df: DataFrame) -> DataFrame:
     """Transformation logic for DIM_SELLERS."""
