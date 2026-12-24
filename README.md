@@ -199,4 +199,9 @@ DAGs live in `orchestration/dags/` (`master_pipeline_dag.py` for the daily run, 
 3. Day-to-day operation and troubleshooting: see the [operational runbook](docs/operational_runbook.md).
 
 ---
+
+## License
+
+[MIT](LICENSE)
+
 *Author: [Maximiliano Falco](https://www.linkedin.com/in/maximilianofalco/) — Henry Data Engineering Bootcamp, Module 4 integration project.*
