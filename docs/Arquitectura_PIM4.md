@@ -21,30 +21,30 @@ flowchart TD
     subgraph Sources ["Sistemas Origen"]
         PG[(PostgreSQL Olist)]
         API[API Pública]
-        APP((Eventos de Aplicación\nApp Olist))
+        APP((Eventos de Aplicación<br/>App Olist))
     end
 
     %% Capa de Ingesta (Extract)
     subgraph Ingestion ["Capa de Ingesta / Landing"]
         AIR[Airbyte Cloud]
-        KAFKA{Apache Kafka\nEn EC2}
-        KAFKA_APP{Spark Streaming\nConsumer}
+        KAFKA{Apache Kafka<br/>En EC2}
+        KAFKA_APP{Spark Streaming<br/>Consumer}
     end
 
     %% Storage: AWS S3 Data Lake
     subgraph DataLake ["AWS S3 Data Lake"]
         RAW_B[Raw Batch]
         RAW_S[Raw Streaming]
-        SIL_B[Processed Batch / Silver\n(Delta Lake)]
-        SIL_S[Processed Streaming\n(Parquet)]
-        GOLD[Gold / Analytical\n(Delta Lake)]
+        SIL_B["Processed Batch / Silver<br/>(Parquet + Delta Lake)"]
+        SIL_S["Processed Streaming<br/>(Parquet)"]
+        GOLD["Gold / Analytical<br/>(Parquet)"]
     end
 
     %% Procesamiento & Transformación
     subgraph Processing ["Procesamiento / AWS Glue (Spark)"]
-        JOB1(Spark Raw to Silver\nSCD Type 2)
-        JOB2(Spark Speed Layer\nEnrichment)
-        JOB3(Spark Silver to Gold\nLambda Unification)
+        JOB1(Spark Raw to Silver<br/>SCD Type 2)
+        JOB2(Spark Speed Layer<br/>Enrichment)
+        JOB3(Spark Silver to Gold<br/>Lambda Unification)
         JOB4(Spark DQ Audit)
     end
 
@@ -108,7 +108,7 @@ Para asegurar el buen gobierno del dato, el bucket principal `pi-m4-datalake-max
 
 ### 3.1. Arquitectura Batch (Slow Lane)
 1. **Raw (Bronce):** Aterrizaje del JSON o CSV puro en su formato nativo mediante conectores de *Airbyte*. Contiene el estado inmutable desde la base PostgreSQL (ej. Clientes, Órdenes, Pagos).
-2. **Processed (Silver):** Los datos sufren limpieza, casting de tipos y des-anidado. Aquí aplico el formato **Delta Lake**, permitiéndonos gestionar Historial de Cambios Lentos (**SCD Tipo 2**) —específicamente en la tabla de `dim_customers`— para analizar cambios geográficos sin romper integridad de métricas previas.
+2. **Processed (Silver):** Los datos se deduplican por clave de negocio y pasan controles de calidad. La tabla `dim_customers` usa **Delta Lake** para gestionar el historial de cambios (**SCD Tipo 2**) y analizar cambios geográficos sin romper integridad de métricas previas.
 3. **Gold:** Se construyen *One Big Tables* (OBT) orientadas al dominio de las preguntas de negocio. Ej. `gold_sales_by_category_time`, `gold_customer_segmentation` (RFM).
 
 ### 3.2. Arquitectura Streaming (Speed Layer)
@@ -120,7 +120,7 @@ Para asegurar el buen gobierno del dato, el bucket principal `pi-m4-datalake-max
 
 ## 4. Stack Tecnológico (Selección y Justificación)
 
-*   **Procesamiento (Apache Spark 4.0 / AWS Glue):** Seleccionado debido a su capacidad de cálculo en memoria, manejo de *Shuffles* controlados y compatibilidad nativa para integrar Delta Lake (ACID). Usar Glue Serverless abarata enormemente los costos operativos al encender el clúster únicamente bajo demanda orquestada.
+*   **Procesamiento (Apache Spark / AWS Glue):** Seleccionado debido a su capacidad de cálculo en memoria, manejo de *Shuffles* controlados y compatibilidad nativa para integrar Delta Lake (ACID). Usar Glue Serverless abarata enormemente los costos operativos al encender el clúster únicamente bajo demanda orquestada.
 *   **Gestión Delta Lake:** Permite usar sentencias `MERGE INTO`, Time Travel y resolver el gran problema de los *Data Swamps* al permitir transacciones seguras concurrentes frente a lecturas humanas en Athena.
 *   **Orquestación (Apache Airflow y EC2):** Se utiliza sobre una instancia de cálculo constante dado que su scheduler requiere monitoreo persistente de dependencias (`task >> task >> task`). Resulta clave para poder inyectar alertas fallidas del flujo (ver integración de Slack configurada vía callbacks manuales en el DAG).
 *   **Ingesta (Airbyte Cloud vs Kafka):** Se escogió usar **Airbyte** vía su API REST (Client Credentials) para la extracción programada (Batch) diaria por su altísima capacidad de auto-descubrimiento en bases RDBMS. Se complementa con **Kafka** (Streaming) para lidiar eficientemente con el back-pressure originado por los eventos de IoT o aplicaciones intensivas, funcionando como amortiguador.
