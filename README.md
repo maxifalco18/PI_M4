@@ -141,7 +141,7 @@ flowchart LR
 - **Lambda Architecture**: A hybrid design that processes batch data for high accuracy and streaming data for low latency, unifiying them in the serving layer.
 - **SCD Type 2**: A data engineering pattern where history is preserved by adding versions (effective/end dates) to records instead of overwriting them.
 - **One Big Table (OBT)**: A denormalization strategy used to minimize expensive JOIN operations in serverless query engines like Athena.
-- **Schema Enforcement**: Streaming events are validated against AWS Glue Schema Registry before they reach the Raw layer.
+- **Schema Enforcement**: Streaming events are validated against AWS Glue Schema Registry before they reach the Raw layer. The contract is read once at startup, and events that break it go to a quarantine path with the reason and their Kafka offset, so they can be reviewed and replayed.
 
 ---
 
@@ -162,7 +162,7 @@ flowchart LR
 ├── orchestration/dags/    # Airflow DAGs (master pipeline + backfill)
 ├── spark/                 # Glue/Spark jobs: raw→silver, silver→gold, streaming, DQ audit, Delta maintenance
 ├── src/                   # Shared library: transformations, raw validator, DQ framework
-├── tests/                 # pytest unit tests for Silver and Gold logic
+├── tests/                 # pytest unit tests for Silver, Gold and streaming logic
 ├── infrastructure/        # AWS setup scripts: KMS, Lake Formation, Athena views, crawlers, lifecycle
 ├── docs/                  # Architecture design, technical specs, runbook, implementation guides
 └── docker-compose.yaml    # Local / EC2 Airflow stack

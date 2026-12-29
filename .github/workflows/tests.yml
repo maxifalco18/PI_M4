@@ -25,5 +25,5 @@ jobs:
       - name: Install test dependencies
         run: pip install pyspark==3.5.1 pytest
 
-      - name: Run unit tests (Silver / Gold logic)
+      - name: Run unit tests (Silver / Gold / streaming logic)
         run: python -m pytest -v
